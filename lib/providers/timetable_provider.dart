@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../models/seance.dart';
 import '../models/user_profile.dart';
 import '../services/supabase_service.dart';
@@ -9,9 +10,8 @@ class TimetableProvider extends ChangeNotifier {
   List<Seance> _seances = [];
   bool _isLoading = false;
 
-  TimetableProvider({SupabaseService? service}) : _service = service ?? SupabaseService() {
-    loadSeances();
-  }
+  TimetableProvider({SupabaseService? service})
+      : _service = service ?? SupabaseService();
 
   DateTime get selectedDate => _selectedDate;
   List<Seance> get seances => _seances;
@@ -20,6 +20,10 @@ class TimetableProvider extends ChangeNotifier {
   void setDate(DateTime date, {UserProfile? user}) {
     _selectedDate = date;
     loadSeances(user: user);
+  }
+
+  void shiftWeek(int days, {UserProfile? user}) {
+    setDate(_selectedDate.add(Duration(days: days)), user: user);
   }
 
   Future<void> loadSeances({UserProfile? user}) async {
@@ -38,12 +42,11 @@ class TimetableProvider extends ChangeNotifier {
         }
       }
 
-      final list = await _service.getSeances(
+      _seances = await _service.getSeances(
         date: _selectedDate,
         classId: classId,
         enseignantId: enseignantId,
       );
-      _seances = list;
     } catch (e) {
       debugPrint('Error loading seances: $e');
     } finally {
@@ -52,18 +55,35 @@ class TimetableProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> toggleAutoDeclaration(String seanceId, bool open, {String? pin}) async {
+  Future<void> toggleAutoDeclaration(
+    String seanceId,
+    bool open, {
+    String? pin,
+    UserProfile? user,
+  }) async {
     await _service.updateSeanceStatus(
       seanceId,
       autoDeclaration: open,
-      codePin: pin,
+      codePin: open ? pin : null,
+      clearPin: !open,
       status: open ? 'en_cours' : null,
     );
-    await loadSeances();
+    await loadSeances(user: user);
   }
 
-  Future<void> setSeanceStatus(String seanceId, String status) async {
+  Future<void> setSeanceStatus(
+    String seanceId,
+    String status, {
+    UserProfile? user,
+  }) async {
     await _service.updateSeanceStatus(seanceId, status: status);
-    await loadSeances();
+    await loadSeances(user: user);
+  }
+
+  Seance? findById(String id) {
+    for (final seance in _seances) {
+      if (seance.id == id) return seance;
+    }
+    return null;
   }
 }

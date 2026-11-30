@@ -1,12 +1,12 @@
 {
-    "name": "gestion_absences_app",
-    "short_name": "gestion_absences_app",
+    "name": "EduPresence — DSI 31 Attendance",
+    "short_name": "EduPresence",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#F4F6FB",
+    "theme_color": "#243B7A",
+    "description": "Centralised, transparent and fully auditable school attendance management for students, teachers and the directorate.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

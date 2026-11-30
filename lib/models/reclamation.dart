@@ -33,24 +33,69 @@ class Reclamation {
   bool get hasTeacherOpinion => status == 'avis_enseignant';
   bool get isAccepted => status == 'validee';
   bool get isRejected => status == 'rejetee';
+  bool get isResolved => isAccepted || isRejected;
+  bool get isAwaitingDirector => isPending || hasTeacherOpinion;
+
+  String get statusLabel {
+    switch (status) {
+      case 'avis_enseignant':
+        return 'Teacher review sent';
+      case 'validee':
+        return 'Approved';
+      case 'rejetee':
+        return 'Rejected';
+      default:
+        return 'Awaiting review';
+    }
+  }
+
+  Reclamation copyWith({
+    String? status,
+    String? avisEnseignant,
+    String? decisionDirecteur,
+    DateTime? resolvedAt,
+  }) {
+    return Reclamation(
+      id: id,
+      presenceId: presenceId,
+      etudiantId: etudiantId,
+      etudiantName: etudiantName,
+      matiereLabel: matiereLabel,
+      dateSeance: dateSeance,
+      motif: motif,
+      pieceJointeUrl: pieceJointeUrl,
+      status: status ?? this.status,
+      avisEnseignant: avisEnseignant ?? this.avisEnseignant,
+      decisionDirecteur: decisionDirecteur ?? this.decisionDirecteur,
+      createdAt: createdAt,
+      resolvedAt: resolvedAt ?? this.resolvedAt,
+    );
+  }
 
   factory Reclamation.fromMap(Map<String, dynamic> map) {
+    final etudiant = map['etudiant'];
     return Reclamation(
       id: map['id']?.toString() ?? '',
       presenceId: map['presence_id']?.toString() ?? '',
       etudiantId: map['etudiant_id']?.toString() ?? '',
-      etudiantName: map['etudiant'] != null && map['etudiant'] is Map
-          ? map['etudiant']['full_name']?.toString()
+      etudiantName: etudiant is Map
+          ? etudiant['full_name']?.toString()
           : map['etudiant_name']?.toString(),
       matiereLabel: map['matiere_label']?.toString(),
-      dateSeance: map['date_seance'] != null ? DateTime.tryParse(map['date_seance'].toString()) : null,
+      dateSeance: map['date_seance'] != null
+          ? DateTime.tryParse(map['date_seance'].toString())
+          : null,
       motif: map['motif']?.toString() ?? '',
       pieceJointeUrl: map['piece_jointe_url']?.toString(),
       status: map['status']?.toString() ?? 'en_attente',
       avisEnseignant: map['avis_enseignant']?.toString(),
       decisionDirecteur: map['decision_directeur']?.toString(),
-      createdAt: DateTime.tryParse(map['created_at']?.toString() ?? '') ?? DateTime.now(),
-      resolvedAt: map['resolved_at'] != null ? DateTime.tryParse(map['resolved_at'].toString()) : null,
+      createdAt:
+          DateTime.tryParse(map['created_at']?.toString() ?? '') ??
+              DateTime.now(),
+      resolvedAt: map['resolved_at'] != null
+          ? DateTime.tryParse(map['resolved_at'].toString())
+          : null,
     );
   }
 

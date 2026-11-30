@@ -4,28 +4,37 @@ import 'package:gestion_absences_app/main.dart';
 
 void main() {
   setUpAll(() async {
-    await initializeDateFormatting('fr_FR', null);
+    await initializeDateFormatting('en_US', null);
   });
 
-  testWidgets('EduPresenceApp smoke test: verifies AppBar, Navigation and Roles', (WidgetTester tester) async {
+  testWidgets('Login screen exposes English role-based demo access',
+      (WidgetTester tester) async {
     await tester.pumpWidget(const EduPresenceApp());
     await tester.pumpAndSettle();
 
-    // Vérifie le titre de l'application
-    expect(find.text('EduPresence DSI 31'), findsOneWidget);
+    // Brand and English call to action.
+    expect(find.text('EduPresence'), findsWidgets);
+    expect(find.text('Sign in'), findsWidgets);
 
-    // Vérifie le sélecteur de rôle en haut
-    expect(find.text('Étudiant'), findsWidgets);
+    // One-click demo profiles for the three roles.
+    expect(find.text('Student'), findsOneWidget);
+    expect(find.text('Teacher'), findsOneWidget);
+    expect(find.text('Director'), findsOneWidget);
+  });
 
-    // Vérifie la barre de navigation du bas
-    expect(find.text('Emploi du temps'), findsOneWidget);
-    expect(find.text('Réclamations'), findsOneWidget);
-
-    // Bascule d'onglet vers Réclamations
-    await tester.tap(find.text('Réclamations'));
+  testWidgets('Selecting a demo role opens the workspace shell',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(const EduPresenceApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('Nouvelle Réclamation'), findsOneWidget);
-    expect(find.text('Mes Demandes'), findsOneWidget);
+    final studentTile = find.text('Student');
+    await tester.ensureVisible(studentTile);
+    await tester.pumpAndSettle();
+    await tester.tap(studentTile);
+    await tester.pumpAndSettle();
+
+    // The authenticated shell replaces the login screen.
+    expect(find.text('Timetable'), findsWidgets);
+    expect(find.text('DEMO ACCESS'), findsNothing);
   });
 }

@@ -16,7 +16,7 @@ class AttendanceBadge extends StatelessWidget {
       case 'present':
         bg = Colors.green.shade50;
         fg = Colors.green.shade800;
-        label = 'Présent';
+        label = 'Present';
         icon = Icons.check_circle_outline;
         break;
       case 'absent':
@@ -28,13 +28,13 @@ class AttendanceBadge extends StatelessWidget {
       case 'retard':
         bg = Colors.orange.shade50;
         fg = Colors.orange.shade800;
-        label = 'En retard';
+        label = 'Late';
         icon = Icons.access_time;
         break;
       case 'justifie':
         bg = Colors.blue.shade50;
         fg = Colors.blue.shade800;
-        label = 'Justifié';
+        label = 'Excused';
         icon = Icons.verified_user_outlined;
         break;
       default:

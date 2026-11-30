@@ -19,6 +19,34 @@ class UserProfile {
   bool get isTeacher => role == 'enseignant';
   bool get isDirector => role == 'directeur';
 
+  /// First name without an academic or civil title, used for greetings.
+  String get firstName {
+    const titles = {
+      'pr.',
+      'pr',
+      'prof.',
+      'prof',
+      'dr.',
+      'dr',
+      'mr.',
+      'mr',
+      'mrs.',
+      'mrs',
+      'ms.',
+      'ms',
+    };
+    final parts = fullName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .toList();
+    final names = parts
+        .where((part) => !titles.contains(part.toLowerCase()))
+        .toList();
+    if (names.isNotEmpty) return names.first;
+    return parts.isEmpty ? fullName : parts.first;
+  }
+
   factory UserProfile.fromMap(Map<String, dynamic> map) {
     return UserProfile(
       id: map['id']?.toString() ?? '',
