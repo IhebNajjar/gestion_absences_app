@@ -37,8 +37,18 @@ class RollCallScreen extends StatefulWidget {
 
 class _RollCallScreenState extends State<RollCallScreen> {
   final Map<String, String> _statuses = {};
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  String _statusFilter = 'all';
+  String _sortBy = 'name_az';
   bool _initialized = false;
   bool _saving = false;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -95,6 +105,31 @@ class _RollCallScreenState extends State<RollCallScreen> {
         .where((presence) => presence.isPendingValidation)
         .length;
     final canEdit = !widget.readOnly && auth.currentUser?.isTeacher == true;
+
+    final filteredStudents = students.where((student) {
+      if (_statusFilter != 'all') {
+        final currentStatus = _statuses[student.id] ?? 'present';
+        if (currentStatus != _statusFilter) return false;
+      }
+      if (_searchQuery.isNotEmpty) {
+        final q = _searchQuery.toLowerCase();
+        final name = student.fullName.toLowerCase();
+        final email = student.email.toLowerCase();
+        if (!name.contains(q) && !email.contains(q)) return false;
+      }
+      return true;
+    }).toList();
+
+    if (_sortBy == 'name_az') {
+      filteredStudents.sort((a, b) => a.fullName.compareTo(b.fullName));
+    } else if (_sortBy == 'absent_first') {
+      final order = {'absent': 0, 'retard': 1, 'justifie': 2, 'present': 3};
+      filteredStudents.sort((a, b) {
+        final sa = order[_statuses[a.id] ?? 'present'] ?? 4;
+        final sb = order[_statuses[b.id] ?? 'present'] ?? 4;
+        return sa.compareTo(sb);
+      });
+    }
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -155,16 +190,139 @@ class _RollCallScreenState extends State<RollCallScreen> {
                                 )
                               : null,
                         ),
-                        const SizedBox(height: 12),
-                        if (students.isEmpty)
-                          const EmptyState(
-                            icon: Icons.group_off_outlined,
-                            title: 'No student profile found',
-                            message:
-                                'Connect the class roster or use the demo dataset to take attendance.',
+                        const SizedBox(height: 14),
+                        // Search & Sort bar
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _searchController,
+                                onChanged: (val) => setState(() => _searchQuery = val),
+                                style: const TextStyle(fontSize: 12.5),
+                                decoration: InputDecoration(
+                                  hintText: 'Search student by name or email...',
+                                  hintStyle: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                  prefixIcon: const Icon(Icons.search, size: 18),
+                                  suffixIcon: _searchQuery.isNotEmpty
+                                      ? IconButton(
+                                          icon: const Icon(Icons.clear, size: 16),
+                                          onPressed: () {
+                                            _searchController.clear();
+                                            setState(() => _searchQuery = '');
+                                          },
+                                        )
+                                      : null,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  filled: true,
+                                  fillColor: const Color(0xFFF8FAFD),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(9),
+                                    borderSide: const BorderSide(color: AppColors.border),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(9),
+                                    borderSide: const BorderSide(color: AppColors.border),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF8FAFD),
+                                borderRadius: BorderRadius.circular(9),
+                                border: Border.all(color: AppColors.border),
+                              ),
+                              child: DropdownButtonHideUnderline(
+                                child: DropdownButton<String>(
+                                  value: _sortBy,
+                                  icon: const Icon(Icons.sort, size: 16, color: AppColors.primary),
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                  onChanged: (val) {
+                                    if (val != null) setState(() => _sortBy = val);
+                                  },
+                                  items: const [
+                                    DropdownMenuItem(
+                                      value: 'name_az',
+                                      child: Text('Name (A - Z)'),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'absent_first',
+                                      child: Text('Absences first'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        // Quick Status Filter Pills
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            _rollFilterChip(
+                              label: 'All (${students.length})',
+                              isSelected: _statusFilter == 'all',
+                              onTap: () => setState(() => _statusFilter = 'all'),
+                            ),
+                            _rollFilterChip(
+                              label: 'Present (${counts['present'] ?? 0})',
+                              isSelected: _statusFilter == 'present',
+                              activeColor: AppColors.success,
+                              onTap: () => setState(() => _statusFilter = 'present'),
+                            ),
+                            _rollFilterChip(
+                              label: 'Absent (${counts['absent'] ?? 0})',
+                              isSelected: _statusFilter == 'absent',
+                              activeColor: AppColors.danger,
+                              onTap: () => setState(() => _statusFilter = 'absent'),
+                            ),
+                            _rollFilterChip(
+                              label: 'Late (${counts['retard'] ?? 0})',
+                              isSelected: _statusFilter == 'retard',
+                              activeColor: AppColors.warning,
+                              onTap: () => setState(() => _statusFilter = 'retard'),
+                            ),
+                            _rollFilterChip(
+                              label: 'Excused (${counts['justifie'] ?? 0})',
+                              isSelected: _statusFilter == 'justifie',
+                              activeColor: AppColors.info,
+                              onTap: () => setState(() => _statusFilter = 'justifie'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        if (filteredStudents.isEmpty)
+                          EmptyState(
+                            icon: Icons.person_search_outlined,
+                            title: 'No student matches your filter',
+                            message: 'Try clearing the search query or status filter.',
+                            action: OutlinedButton(
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() {
+                                  _searchQuery = '';
+                                  _statusFilter = 'all';
+                                });
+                              },
+                              child: const Text('Reset search'),
+                            ),
                           )
                         else
-                          ...students.map((student) {
+                          ...filteredStudents.map((student) {
                             final status = _statuses[student.id] ?? 'present';
                             Presence? presence;
                             for (final item in attendance.seancePresences) {
@@ -303,6 +461,39 @@ class _RollCallScreenState extends State<RollCallScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Widget _rollFilterChip({
+    required String label,
+    required bool isSelected,
+    required VoidCallback onTap,
+    Color activeColor = AppColors.primary,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? activeColor.withValues(alpha: 0.12)
+              : const Color(0xFFF3F5FA),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: isSelected ? activeColor : AppColors.border,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
+            color: isSelected ? activeColor : AppColors.textSecondary,
+          ),
+        ),
+      ),
+    );
   }
 }
 

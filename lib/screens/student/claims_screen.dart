@@ -652,7 +652,7 @@ class _AbsenceRow extends StatelessWidget {
   }
 }
 
-class _ClaimList extends StatelessWidget {
+class _ClaimList extends StatefulWidget {
   final List<Reclamation> claims;
   final UserProfile user;
   final bool showTimeline;
@@ -674,30 +674,395 @@ class _ClaimList extends StatelessWidget {
   });
 
   @override
+  State<_ClaimList> createState() => _ClaimListState();
+}
+
+class _ClaimListState extends State<_ClaimList> {
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  String _statusFilter = 'all';
+  String _sortBy = 'newest';
+  bool _onlyWithAttachment = false;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _clearFilters() {
+    setState(() {
+      _searchController.clear();
+      _searchQuery = '';
+      _statusFilter = 'all';
+      _sortBy = 'newest';
+      _onlyWithAttachment = false;
+    });
+  }
+
+  List<Reclamation> get _filteredClaims {
+    final q = _searchQuery.trim().toLowerCase();
+    var list = widget.claims.where((claim) {
+      if (_statusFilter != 'all' && claim.status != _statusFilter) {
+        return false;
+      }
+      if (_onlyWithAttachment &&
+          (claim.pieceJointeUrl == null || claim.pieceJointeUrl!.isEmpty)) {
+        return false;
+      }
+      if (q.isNotEmpty) {
+        final student = claim.etudiantName?.toLowerCase() ?? '';
+        final course = claim.matiereLabel?.toLowerCase() ?? '';
+        final reason = claim.motif.toLowerCase();
+        final teacherNote = claim.avisEnseignant?.toLowerCase() ?? '';
+        final directorNote = claim.decisionDirecteur?.toLowerCase() ?? '';
+        if (!student.contains(q) &&
+            !course.contains(q) &&
+            !reason.contains(q) &&
+            !teacherNote.contains(q) &&
+            !directorNote.contains(q)) {
+          return false;
+        }
+      }
+      return true;
+    }).toList();
+
+    switch (_sortBy) {
+      case 'newest':
+        list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        break;
+      case 'oldest':
+        list.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+        break;
+      case 'student_az':
+        list.sort((a, b) =>
+            (a.etudiantName ?? '').compareTo(b.etudiantName ?? ''));
+        break;
+      case 'course_az':
+        list.sort((a, b) =>
+            (a.matiereLabel ?? '').compareTo(b.matiereLabel ?? ''));
+        break;
+      case 'status':
+        final order = {
+          'en_attente': 0,
+          'avis_enseignant': 1,
+          'validee': 2,
+          'rejetee': 3,
+        };
+        list.sort((a, b) =>
+            (order[a.status] ?? 4).compareTo(order[b.status] ?? 4));
+        break;
+    }
+    return list;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    if (claims.isEmpty) {
+    if (widget.claims.isEmpty) {
       return Card(
         child: EmptyState(
           icon: Icons.inbox_outlined,
-          title: emptyTitle,
-          message: emptyMessage,
+          title: widget.emptyTitle,
+          message: widget.emptyMessage,
         ),
       );
     }
 
+    final filtered = _filteredClaims;
+    final hasActiveFilter = _searchQuery.isNotEmpty ||
+        _statusFilter != 'all' ||
+        _onlyWithAttachment ||
+        _sortBy != 'newest';
+
+    final pendingCount =
+        widget.claims.where((c) => c.isPending).length;
+    final reviewCount =
+        widget.claims.where((c) => c.hasTeacherOpinion).length;
+    final approvedCount =
+        widget.claims.where((c) => c.isAccepted).length;
+    final rejectedCount =
+        widget.claims.where((c) => c.isRejected).length;
+
     return Column(
-      children: claims
-          .map(
-            (claim) => _ClaimCard(
-              claim: claim,
-              user: user,
-              showTimeline: showTimeline,
-              onTeacherReview: onTeacherReview,
-              onDirectorDecision: onDirectorDecision,
-              onStudentClaim: onStudentClaim,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Search & Filter Toolbar
+        Container(
+          padding: const EdgeInsets.all(16),
+          margin: const EdgeInsets.only(bottom: 14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.border),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.03),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Search Input + Sort Dropdown
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _searchController,
+                      onChanged: (val) => setState(() => _searchQuery = val),
+                      style: const TextStyle(fontSize: 13),
+                      decoration: InputDecoration(
+                        hintText: 'Search claims by student, course, reason, or notes...',
+                        hintStyle: const TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.textSecondary,
+                        ),
+                        prefixIcon: const Icon(Icons.search, size: 20),
+                        suffixIcon: _searchQuery.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.clear, size: 18),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() => _searchQuery = '');
+                                },
+                              )
+                            : null,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        filled: true,
+                        fillColor: const Color(0xFFF8FAFD),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(color: AppColors.border),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(color: AppColors.border),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  // Sort Dropdown
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFD),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        value: _sortBy,
+                        icon: const Icon(Icons.sort, size: 18, color: AppColors.primary),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                        ),
+                        onChanged: (val) {
+                          if (val != null) setState(() => _sortBy = val);
+                        },
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'newest',
+                            child: Text('Newest submitted'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'oldest',
+                            child: Text('Oldest submitted'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'student_az',
+                            child: Text('Student name (A-Z)'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'course_az',
+                            child: Text('Course (A-Z)'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'status',
+                            child: Text('Status priority'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              // Filter Chips Row
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _filterChip(
+                    label: 'All (${widget.claims.length})',
+                    isSelected: _statusFilter == 'all',
+                    onTap: () => setState(() => _statusFilter = 'all'),
+                  ),
+                  _filterChip(
+                    label: '⏳ Pending ($pendingCount)',
+                    isSelected: _statusFilter == 'en_attente',
+                    activeColor: AppColors.warning,
+                    onTap: () => setState(() => _statusFilter = 'en_attente'),
+                  ),
+                  _filterChip(
+                    label: '💬 Teacher reviewed ($reviewCount)',
+                    isSelected: _statusFilter == 'avis_enseignant',
+                    activeColor: AppColors.info,
+                    onTap: () => setState(() => _statusFilter = 'avis_enseignant'),
+                  ),
+                  _filterChip(
+                    label: '✅ Approved ($approvedCount)',
+                    isSelected: _statusFilter == 'validee',
+                    activeColor: AppColors.success,
+                    onTap: () => setState(() => _statusFilter = 'validee'),
+                  ),
+                  _filterChip(
+                    label: '❌ Rejected ($rejectedCount)',
+                    isSelected: _statusFilter == 'rejetee',
+                    activeColor: AppColors.danger,
+                    onTap: () => setState(() => _statusFilter = 'rejetee'),
+                  ),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => setState(() => _onlyWithAttachment = !_onlyWithAttachment),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: _onlyWithAttachment
+                            ? AppColors.primary.withValues(alpha: 0.1)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: _onlyWithAttachment
+                              ? AppColors.primary
+                              : AppColors.border,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _onlyWithAttachment
+                                ? Icons.check_box
+                                : Icons.check_box_outline_blank,
+                            size: 15,
+                            color: _onlyWithAttachment
+                                ? AppColors.primary
+                                : AppColors.textSecondary,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            'Has attachment',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: _onlyWithAttachment
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: _onlyWithAttachment
+                                  ? AppColors.primary
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (hasActiveFilter) ...[
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Showing ${filtered.length} of ${widget.claims.length} claims',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      icon: const Icon(Icons.clear_all, size: 15),
+                      label: const Text('Clear filters', style: TextStyle(fontSize: 11)),
+                      onPressed: _clearFilters,
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+
+        // List or Empty Search Result
+        if (filtered.isEmpty)
+          Card(
+            child: EmptyState(
+              icon: Icons.search_off,
+              title: 'No claims match your criteria',
+              message: 'Try adjusting your search query or reset the filters to see more claims.',
+              action: OutlinedButton.icon(
+                icon: const Icon(Icons.refresh, size: 15),
+                label: const Text('Reset filters'),
+                onPressed: _clearFilters,
+              ),
             ),
           )
-          .toList(),
+        else
+          ...filtered.map(
+            (claim) => _ClaimCard(
+              claim: claim,
+              user: widget.user,
+              showTimeline: widget.showTimeline,
+              onTeacherReview: widget.onTeacherReview,
+              onDirectorDecision: widget.onDirectorDecision,
+              onStudentClaim: widget.onStudentClaim,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _filterChip({
+    required String label,
+    required bool isSelected,
+    required VoidCallback onTap,
+    Color activeColor = AppColors.primary,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: isSelected ? activeColor.withValues(alpha: 0.12) : const Color(0xFFF3F5FA),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: isSelected ? activeColor : AppColors.border,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
+            color: isSelected ? activeColor : AppColors.textSecondary,
+          ),
+        ),
+      ),
     );
   }
 }

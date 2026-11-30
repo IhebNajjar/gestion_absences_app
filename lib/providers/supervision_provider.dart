@@ -41,6 +41,31 @@ class StudentRisk {
   double get rate => sessions == 0 ? 100 : (attended / sessions) * 100;
 }
 
+class StudentSummary {
+  final UserProfile student;
+  final int totalRecorded;
+  final int attended;
+  final int late;
+  final int excused;
+  final int absent;
+  final List<String> flaggedCourses;
+
+  StudentSummary({
+    required this.student,
+    required this.totalRecorded,
+    required this.attended,
+    required this.late,
+    required this.excused,
+    required this.absent,
+    required this.flaggedCourses,
+  });
+
+  double get rate => totalRecorded == 0 ? 100 : (attended / totalRecorded) * 100;
+  bool get isAtRisk => absent >= 3 || flaggedCourses.isNotEmpty;
+  bool get hasWarning => absent > 0 && !isAtRisk;
+  bool get isGoodStanding => absent == 0;
+}
+
 /// Aggregates institution-wide data for the director's supervision dashboard.
 class SupervisionProvider extends ChangeNotifier {
   final SupabaseService _service;
@@ -159,6 +184,45 @@ class SupervisionProvider extends ChangeNotifier {
     }
     risks.sort((a, b) => b.totalAbsences.compareTo(a.totalAbsences));
     return risks;
+  }
+
+  List<StudentSummary> get studentSummaries {
+    final list = <StudentSummary>[];
+    for (final student in students) {
+      final records =
+          _presences.where((p) => p.etudiantId == student.id).toList();
+      final total = records.length;
+      final attended = records.where((p) => p.isAttended).length;
+      final late = records.where((p) => p.isLate).length;
+      final excused = records.where((p) => p.isExcused).length;
+      final absent = records.where((p) => p.isAbsent).length;
+
+      final absencesByCourse = <String, int>{};
+      for (final presence in records.where((p) => p.isAbsent)) {
+        final code = _subjectCodeFor(presence) ?? 'UNKNOWN';
+        absencesByCourse[code] = (absencesByCourse[code] ?? 0) + 1;
+      }
+      final flagged = <String>[];
+      for (final entry in absencesByCourse.entries) {
+        final matiere = _matieres.where((m) => m.code == entry.key);
+        final threshold =
+            matiere.isEmpty ? 3 : matiere.first.maxAbsencesAllowed;
+        if (entry.value >= threshold) {
+          flagged.add('${entry.key} ${entry.value}/$threshold');
+        }
+      }
+
+      list.add(StudentSummary(
+        student: student,
+        totalRecorded: total,
+        attended: attended,
+        late: late,
+        excused: excused,
+        absent: absent,
+        flaggedCourses: flagged,
+      ));
+    }
+    return list;
   }
 
   int get atRiskCount => atRiskStudents.length;

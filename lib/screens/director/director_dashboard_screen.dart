@@ -80,7 +80,7 @@ class _DirectorDashboardScreenState extends State<DirectorDashboardScreen> {
                   ElevatedButton.icon(
                     icon: const Icon(Icons.gavel_outlined, size: 16),
                     label: Text('Arbitrate (${pending.length})'),
-                    onPressed: () => setState(() => _tab = 1),
+                    onPressed: () => setState(() => _tab = 2),
                   ),
                 ],
               ),
@@ -124,6 +124,7 @@ class _DirectorDashboardScreenState extends State<DirectorDashboardScreen> {
               const SizedBox(height: 18),
               _DirectorTabs(
                 index: _tab,
+                studentCount: supervision.totalStudents,
                 pendingCount: pending.length,
                 onChanged: (value) => setState(() => _tab = value),
               ),
@@ -143,7 +144,11 @@ class _DirectorDashboardScreenState extends State<DirectorDashboardScreen> {
                         key: const ValueKey('overview'),
                         supervision: supervision,
                       ),
-                    1 => _ArbitrationTab(
+                    1 => _StudentsDirectoryTab(
+                        key: const ValueKey('students'),
+                        supervision: supervision,
+                      ),
+                    2 => _ArbitrationTab(
                         key: const ValueKey('arbitration'),
                         claims: pending,
                         onDecide: _decide,
@@ -270,11 +275,13 @@ class _DirectorDashboardScreenState extends State<DirectorDashboardScreen> {
 
 class _DirectorTabs extends StatelessWidget {
   final int index;
+  final int studentCount;
   final int pendingCount;
   final ValueChanged<int> onChanged;
 
   const _DirectorTabs({
     required this.index,
+    required this.studentCount,
     required this.pendingCount,
     required this.onChanged,
   });
@@ -283,6 +290,7 @@ class _DirectorTabs extends StatelessWidget {
   Widget build(BuildContext context) {
     final tabs = [
       (Icons.insights_outlined, 'Overview'),
+      (Icons.people_outline, 'Students ($studentCount)'),
       (Icons.gavel_outlined, 'Arbitration ($pendingCount)'),
       (Icons.policy_outlined, 'Rules & audit'),
     ];
@@ -817,7 +825,626 @@ class _RecentActivity extends StatelessWidget {
   }
 }
 
-class _ArbitrationTab extends StatelessWidget {
+class _StudentsDirectoryTab extends StatefulWidget {
+  final SupervisionProvider supervision;
+
+  const _StudentsDirectoryTab({super.key, required this.supervision});
+
+  @override
+  State<_StudentsDirectoryTab> createState() => _StudentsDirectoryTabState();
+}
+
+class _StudentsDirectoryTabState extends State<_StudentsDirectoryTab> {
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  String _riskFilter = 'all';
+  String _sortBy = 'lowest_rate';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _clearFilters() {
+    setState(() {
+      _searchController.clear();
+      _searchQuery = '';
+      _riskFilter = 'all';
+      _sortBy = 'lowest_rate';
+    });
+  }
+
+  List<StudentSummary> get _filteredStudents {
+    final q = _searchQuery.trim().toLowerCase();
+    var list = widget.supervision.studentSummaries.where((s) {
+      if (_riskFilter == 'at_risk' && !s.isAtRisk) return false;
+      if (_riskFilter == 'warning' && !s.hasWarning) return false;
+      if (_riskFilter == 'good' && !s.isGoodStanding) return false;
+
+      if (q.isNotEmpty) {
+        final name = s.student.fullName.toLowerCase();
+        final email = s.student.email.toLowerCase();
+        if (!name.contains(q) && !email.contains(q)) return false;
+      }
+      return true;
+    }).toList();
+
+    switch (_sortBy) {
+      case 'lowest_rate':
+        list.sort((a, b) => a.rate.compareTo(b.rate));
+        break;
+      case 'highest_rate':
+        list.sort((a, b) => b.rate.compareTo(a.rate));
+        break;
+      case 'most_absent':
+        list.sort((a, b) => b.absent.compareTo(a.absent));
+        break;
+      case 'name_az':
+        list.sort((a, b) => a.student.fullName.compareTo(b.student.fullName));
+        break;
+    }
+    return list;
+  }
+
+  void _inspectStudent(StudentSummary summary) {
+    final studentPresences = widget.supervision.presences
+        .where((p) => p.etudiantId == summary.student.id)
+        .toList()
+      ..sort((a, b) => (b.seanceDate ?? b.declaredAt).compareTo(a.seanceDate ?? a.declaredAt));
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            UserAvatar(name: summary.student.fullName, radius: 18),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    summary.student.fullName,
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                  ),
+                  Text(
+                    '${summary.student.email} • Class ${summary.student.classId ?? 'DSI31'}',
+                    style: const TextStyle(fontSize: 10.5, color: AppColors.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 580, maxHeight: 480),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  InfoPill(
+                    label: '${summary.rate.toStringAsFixed(1)}% attendance',
+                    color: summary.rate >= 80 ? AppColors.success : AppColors.danger,
+                  ),
+                  InfoPill(
+                    label: '${summary.attended} attended',
+                    color: AppColors.success,
+                  ),
+                  InfoPill(
+                    label: '${summary.late} late',
+                    color: AppColors.warning,
+                  ),
+                  InfoPill(
+                    label: '${summary.excused} excused',
+                    color: AppColors.info,
+                  ),
+                  InfoPill(
+                    label: '${summary.absent} unjustified',
+                    color: AppColors.danger,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Complete session attendance history:',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: studentPresences.isEmpty
+                    ? const Center(
+                        child: Text(
+                          'No attendance records recorded for this student.',
+                          style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                        ),
+                      )
+                    : ListView.separated(
+                        itemCount: studentPresences.length,
+                        separatorBuilder: (_, __) => const Divider(height: 8),
+                        itemBuilder: (ctx, i) {
+                          final p = studentPresences[i];
+                          final date = p.seanceDate ?? p.declaredAt;
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        p.matiereLabel ?? 'Course',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      Text(
+                                        DateFormat('EEEE, MMM d, yyyy • HH:mm').format(date),
+                                        style: const TextStyle(
+                                          fontSize: 9.5,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                AttendanceBadge(status: p.status),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = widget.supervision.studentSummaries;
+    final filtered = _filteredStudents;
+    final atRiskCount = all.where((s) => s.isAtRisk).length;
+    final warningCount = all.where((s) => s.hasWarning).length;
+    final goodCount = all.where((s) => s.isGoodStanding).length;
+
+    final hasActiveFilter = _searchQuery.isNotEmpty ||
+        _riskFilter != 'all' ||
+        _sortBy != 'lowest_rate';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Search & Filter Toolbar
+        Container(
+          padding: const EdgeInsets.all(16),
+          margin: const EdgeInsets.only(bottom: 14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.border),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.03),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _searchController,
+                      onChanged: (val) => setState(() => _searchQuery = val),
+                      style: const TextStyle(fontSize: 13),
+                      decoration: InputDecoration(
+                        hintText: 'Search student by name, email, or class...',
+                        hintStyle: const TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.textSecondary,
+                        ),
+                        prefixIcon: const Icon(Icons.search, size: 20),
+                        suffixIcon: _searchQuery.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.clear, size: 18),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() => _searchQuery = '');
+                                },
+                              )
+                            : null,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        filled: true,
+                        fillColor: const Color(0xFFF8FAFD),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(color: AppColors.border),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(color: AppColors.border),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  // Sort Dropdown
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFD),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        value: _sortBy,
+                        icon: const Icon(Icons.sort, size: 18, color: AppColors.primary),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                        ),
+                        onChanged: (val) {
+                          if (val != null) setState(() => _sortBy = val);
+                        },
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'lowest_rate',
+                            child: Text('Lowest attendance rate'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'highest_rate',
+                            child: Text('Highest attendance rate'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'most_absent',
+                            child: Text('Most unjustified absences'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'name_az',
+                            child: Text('Name (A-Z)'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _chip(
+                    label: 'All students (${all.length})',
+                    isSelected: _riskFilter == 'all',
+                    onTap: () => setState(() => _riskFilter = 'all'),
+                  ),
+                  _chip(
+                    label: '🚨 At risk ($atRiskCount)',
+                    isSelected: _riskFilter == 'at_risk',
+                    activeColor: AppColors.danger,
+                    onTap: () => setState(() => _riskFilter = 'at_risk'),
+                  ),
+                  _chip(
+                    label: '⚠️ Warning ($warningCount)',
+                    isSelected: _riskFilter == 'warning',
+                    activeColor: AppColors.warning,
+                    onTap: () => setState(() => _riskFilter = 'warning'),
+                  ),
+                  _chip(
+                    label: '✅ Good standing ($goodCount)',
+                    isSelected: _riskFilter == 'good',
+                    activeColor: AppColors.success,
+                    onTap: () => setState(() => _riskFilter = 'good'),
+                  ),
+                ],
+              ),
+              if (hasActiveFilter) ...[
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Showing ${filtered.length} of ${all.length} students',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      icon: const Icon(Icons.clear_all, size: 15),
+                      label: const Text('Clear filters', style: TextStyle(fontSize: 11)),
+                      onPressed: _clearFilters,
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+
+        // Students List
+        if (filtered.isEmpty)
+          Card(
+            child: EmptyState(
+              icon: Icons.person_search_outlined,
+              title: 'No student matches your search',
+              message: 'Try adjusting your search query or reset the filters.',
+              action: OutlinedButton.icon(
+                icon: const Icon(Icons.refresh, size: 15),
+                label: const Text('Reset filters'),
+                onPressed: _clearFilters,
+              ),
+            ),
+          )
+        else
+          ...filtered.map(
+            (s) => Container(
+              margin: const EdgeInsets.only(bottom: 11),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(
+                  color: s.isAtRisk
+                      ? AppColors.danger.withValues(alpha: 0.28)
+                      : s.hasWarning
+                          ? AppColors.warning.withValues(alpha: 0.28)
+                          : AppColors.border,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.02),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      UserAvatar(name: s.student.fullName, radius: 20),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Text(
+                                  s.student.fullName,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFEDF1F8),
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                  child: Text(
+                                    s.student.classId ?? 'DSI31',
+                                    style: const TextStyle(
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              s.student.email,
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (s.isAtRisk)
+                        const InfoPill(
+                          label: '🚨 At Risk',
+                          color: AppColors.danger,
+                        )
+                      else if (s.hasWarning)
+                        const InfoPill(
+                          label: '⚠️ Warning',
+                          color: AppColors.warning,
+                        )
+                      else
+                        const InfoPill(
+                          label: '✅ Regular',
+                          color: AppColors.success,
+                        ),
+                      const SizedBox(width: 10),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.history, size: 14),
+                        label: const Text('Inspect', style: TextStyle(fontSize: 11)),
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        ),
+                        onPressed: () => _inspectStudent(s),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  // Progress Bar & Percentage
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: (s.rate / 100).clamp(0, 1),
+                            minHeight: 7,
+                            backgroundColor: const Color(0xFFEDF1F8),
+                            valueColor: AlwaysStoppedAnimation(
+                              s.rate >= 80
+                                  ? AppColors.success
+                                  : s.rate >= 60
+                                      ? AppColors.warning
+                                      : AppColors.danger,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        '${s.rate.toStringAsFixed(1)}%',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: s.rate >= 80
+                              ? AppColors.success
+                              : s.rate >= 60
+                                  ? AppColors.warning
+                                  : AppColors.danger,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      Text(
+                        '${s.totalRecorded} sessions recorded',
+                        style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
+                      ),
+                      const Text('•', style: TextStyle(fontSize: 10, color: AppColors.textSecondary)),
+                      Text(
+                        '${s.attended} attended',
+                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.success),
+                      ),
+                      const Text('•', style: TextStyle(fontSize: 10, color: AppColors.textSecondary)),
+                      Text(
+                        '${s.late} late',
+                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.warning),
+                      ),
+                      const Text('•', style: TextStyle(fontSize: 10, color: AppColors.textSecondary)),
+                      Text(
+                        '${s.excused} excused',
+                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.info),
+                      ),
+                      const Text('•', style: TextStyle(fontSize: 10, color: AppColors.textSecondary)),
+                      Text(
+                        '${s.absent} unjustified absent',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: s.absent > 0 ? AppColors.danger : AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (s.flaggedCourses.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: AppColors.danger.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.warning_amber_rounded, size: 14, color: AppColors.danger),
+                          const SizedBox(width: 5),
+                          Text(
+                            'Exceeded course threshold: ${s.flaggedCourses.join(', ')}',
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.danger,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _chip({
+    required String label,
+    required bool isSelected,
+    required VoidCallback onTap,
+    Color activeColor = AppColors.primary,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: isSelected ? activeColor.withValues(alpha: 0.12) : const Color(0xFFF3F5FA),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: isSelected ? activeColor : AppColors.border,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
+            color: isSelected ? activeColor : AppColors.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ArbitrationTab extends StatefulWidget {
   final List<Reclamation> claims;
   final Future<void> Function(BuildContext, Reclamation, bool) onDecide;
 
@@ -828,8 +1455,58 @@ class _ArbitrationTab extends StatelessWidget {
   });
 
   @override
+  State<_ArbitrationTab> createState() => _ArbitrationTabState();
+}
+
+class _ArbitrationTabState extends State<_ArbitrationTab> {
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  String _sortBy = 'newest';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<Reclamation> get _filteredClaims {
+    final q = _searchQuery.trim().toLowerCase();
+    var list = widget.claims.where((claim) {
+      if (q.isNotEmpty) {
+        final student = claim.etudiantName?.toLowerCase() ?? '';
+        final course = claim.matiereLabel?.toLowerCase() ?? '';
+        final reason = claim.motif.toLowerCase();
+        final teacherNote = claim.avisEnseignant?.toLowerCase() ?? '';
+        if (!student.contains(q) &&
+            !course.contains(q) &&
+            !reason.contains(q) &&
+            !teacherNote.contains(q)) {
+          return false;
+        }
+      }
+      return true;
+    }).toList();
+
+    switch (_sortBy) {
+      case 'newest':
+        list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        break;
+      case 'oldest':
+        list.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+        break;
+      case 'student_az':
+        list.sort((a, b) => (a.etudiantName ?? '').compareTo(b.etudiantName ?? ''));
+        break;
+      case 'course_az':
+        list.sort((a, b) => (a.matiereLabel ?? '').compareTo(b.matiereLabel ?? ''));
+        break;
+    }
+    return list;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    if (claims.isEmpty) {
+    if (widget.claims.isEmpty) {
       return ContentCard(
         padding: const EdgeInsets.all(20),
         child: const EmptyState(
@@ -840,6 +1517,8 @@ class _ArbitrationTab extends StatelessWidget {
         ),
       );
     }
+
+    final filtered = _filteredClaims;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -859,7 +1538,7 @@ class _ArbitrationTab extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  '${claims.length} claim${claims.length == 1 ? '' : 's'} require a final decision. '
+                  '${widget.claims.length} claim${widget.claims.length == 1 ? '' : 's'} require a final decision. '
                   'Weigh the evidence, the teacher recommendation and institutional rules before deciding.',
                   style: const TextStyle(fontSize: 11.5, height: 1.45),
                 ),
@@ -867,13 +1546,100 @@ class _ArbitrationTab extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        ...claims.map(
-          (claim) => _ArbitrationCard(
-            claim: claim,
-            onDecide: (approve) => onDecide(context, claim, approve),
+        const SizedBox(height: 12),
+        // Search & Sort bar
+        Container(
+          padding: const EdgeInsets.all(14),
+          margin: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: (val) => setState(() => _searchQuery = val),
+                  style: const TextStyle(fontSize: 12.5),
+                  decoration: InputDecoration(
+                    hintText: 'Search claims by student, course, or reason...',
+                    hintStyle: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    prefixIcon: const Icon(Icons.search, size: 18),
+                    suffixIcon: _searchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear, size: 16),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          )
+                        : null,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    filled: true,
+                    fillColor: const Color(0xFFF8FAFD),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(9),
+                      borderSide: const BorderSide(color: AppColors.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(9),
+                      borderSide: const BorderSide(color: AppColors.border),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFD),
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: _sortBy,
+                    icon: const Icon(Icons.sort, size: 16, color: AppColors.primary),
+                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                    onChanged: (val) {
+                      if (val != null) setState(() => _sortBy = val);
+                    },
+                    items: const [
+                      DropdownMenuItem(value: 'newest', child: Text('Newest')),
+                      DropdownMenuItem(value: 'oldest', child: Text('Oldest')),
+                      DropdownMenuItem(value: 'student_az', child: Text('Student (A-Z)')),
+                      DropdownMenuItem(value: 'course_az', child: Text('Course (A-Z)')),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
+        if (filtered.isEmpty)
+          Card(
+            child: EmptyState(
+              icon: Icons.search_off,
+              title: 'No claims match your search',
+              message: 'Try clearing the search query to view all pending arbitrations.',
+              action: OutlinedButton(
+                onPressed: () {
+                  _searchController.clear();
+                  setState(() => _searchQuery = '');
+                },
+                child: const Text('Clear search'),
+              ),
+            ),
+          )
+        else
+          ...filtered.map(
+            (claim) => _ArbitrationCard(
+              claim: claim,
+              onDecide: (approve) => widget.onDecide(context, claim, approve),
+            ),
+          ),
       ],
     );
   }
