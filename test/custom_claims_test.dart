@@ -17,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gestion_absences_app/data/demo_data.dart';
 import 'package:gestion_absences_app/models/reclamation.dart';
 import 'package:gestion_absences_app/providers/claim_provider.dart';
+import 'package:gestion_absences_app/providers/supervision_provider.dart';
 import 'package:gestion_absences_app/services/supabase_service.dart';
 
 void main() {
@@ -227,6 +228,87 @@ void main() {
       // Step B: Call provider method
       // Step C: Verify expected outcome
       expect(1 + 1, equals(2));
+    });
+  });
+
+  group('Claims & Students Search, Filter and Sorting Tests', () {
+    test('Claims can be searched by student name, course or reason keyword', () async {
+      await claimProvider.loadReclamations();
+      final allClaims = claimProvider.reclamations;
+      expect(allClaims.isNotEmpty, isTrue);
+
+      // Search by student name
+      final ihebClaims = allClaims.where(
+        (c) => (c.etudiantName ?? '').toLowerCase().contains('iheb'),
+      ).toList();
+      expect(ihebClaims.isNotEmpty, isTrue);
+
+      // Search by course
+      final flutterClaims = allClaims.where(
+        (c) => (c.matiereLabel ?? '').toLowerCase().contains('flutter'),
+      ).toList();
+      expect(flutterClaims.isNotEmpty, isTrue);
+
+      // Search by reason keyword
+      final medicalClaims = allClaims.where(
+        (c) => c.motif.toLowerCase().contains('medical'),
+      ).toList();
+      expect(medicalClaims.isNotEmpty, isTrue);
+    });
+
+    test('Claims can be filtered by workflow status and evidence attachment', () async {
+      await claimProvider.loadReclamations();
+      final all = claimProvider.reclamations;
+
+      final pending = all.where((c) => c.status == 'en_attente').toList();
+      final reviewed = all.where((c) => c.status == 'avis_enseignant').toList();
+      final approved = all.where((c) => c.status == 'validee').toList();
+      final rejected = all.where((c) => c.status == 'rejetee').toList();
+
+      expect(pending.isNotEmpty, isTrue);
+      expect(reviewed.isNotEmpty, isTrue);
+      expect(approved.isNotEmpty, isTrue);
+      expect(rejected.isNotEmpty, isTrue);
+
+      final withAttachments = all.where((c) => c.pieceJointeUrl != null).toList();
+      expect(withAttachments.isNotEmpty, isTrue);
+    });
+
+    test('Claims can be sorted by creation date and student name', () async {
+      await claimProvider.loadReclamations();
+      final list = List.of(claimProvider.reclamations);
+
+      // Sort by newest
+      list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      expect(list.first.createdAt.isAfter(list.last.createdAt) ||
+          list.first.createdAt.isAtSameMomentAs(list.last.createdAt), isTrue);
+
+      // Sort by student name A-Z
+      list.sort((a, b) => (a.etudiantName ?? '').compareTo(b.etudiantName ?? ''));
+      expect((list.first.etudiantName ?? '').compareTo(list.last.etudiantName ?? '') <= 0, isTrue);
+    });
+
+    test('SupervisionProvider calculates student summaries and allows searching/sorting students', () async {
+      final supervision = SupervisionProvider(service: service);
+      await supervision.loadAll();
+
+      final summaries = supervision.studentSummaries;
+      expect(summaries.isNotEmpty, isTrue);
+
+      // Search student by name
+      final matches = summaries.where(
+        (s) => s.student.fullName.toLowerCase().contains('sarah'),
+      ).toList();
+      expect(matches.length, 1);
+      expect(matches.first.student.fullName, contains('Sarah Khalil'));
+
+      // Filter by risk level
+      final atRisk = summaries.where((s) => s.isAtRisk).toList();
+      expect(atRisk.isNotEmpty, isTrue);
+
+      // Sort by lowest attendance rate
+      final sortedByRate = List.of(summaries)..sort((a, b) => a.rate.compareTo(b.rate));
+      expect(sortedByRate.first.rate, lessThanOrEqualTo(sortedByRate.last.rate));
     });
   });
 }

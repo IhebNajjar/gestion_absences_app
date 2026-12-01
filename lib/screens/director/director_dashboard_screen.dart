@@ -12,6 +12,7 @@ import '../../providers/supervision_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/attendance_badge.dart';
 import '../../widgets/claim_status_chip.dart';
+import '../../widgets/evidence_viewer.dart';
 import '../../widgets/ui_kit.dart';
 import '../../widgets/user_avatar.dart';
 
@@ -467,17 +468,18 @@ class _AttendanceComposition extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              const Padding(
-                padding: EdgeInsets.only(bottom: 3),
+              const Expanded(
                 child: Text(
                   'global attendance',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 11,
                     color: AppColors.textSecondary,
                   ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               InfoPill(
                 label: '$total records',
                 color: AppColors.textSecondary,
@@ -1706,17 +1708,13 @@ class _ArbitrationCard extends StatelessWidget {
                 style: const TextStyle(fontSize: 12, height: 1.45),
               ),
             ),
-            const SizedBox(height: 9),
+            if (claim.pieceJointeUrl != null && claim.pieceJointeUrl!.trim().isNotEmpty)
+              EvidenceAttachmentTile(claim: claim),
+            const SizedBox(height: 6),
             Wrap(
               spacing: 7,
               runSpacing: 6,
               children: [
-                if (claim.pieceJointeUrl != null)
-                  const InfoPill(
-                    label: 'Evidence attached',
-                    color: AppColors.info,
-                    icon: Icons.attach_file,
-                  ),
                 InfoPill(
                   label: claim.avisEnseignant == null
                       ? 'No teacher recommendation yet'
@@ -1911,15 +1909,19 @@ class _RulesAuditTab extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              Text(
-                                matiere.code,
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.primary,
+                              Expanded(
+                                child: Text(
+                                  matiere.code,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.primary,
+                                  ),
                                 ),
                               ),
-                              const Spacer(),
+                              const SizedBox(width: 6),
                               InfoPill(
                                 label:
                                     'max ${matiere.maxAbsencesAllowed} absences',

@@ -4,10 +4,13 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/presence.dart';
+import '../../models/reclamation.dart';
 import '../../models/user_profile.dart';
+import '../../providers/ai_assistant_provider.dart';
 import '../../providers/audit_provider.dart';
 import '../../providers/claim_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/evidence_viewer.dart';
 
 class ClaimFormDialog extends StatefulWidget {
   final UserProfile student;
@@ -57,16 +60,88 @@ class _ClaimFormDialogState extends State<ClaimFormDialog> {
   Future<void> _pickEvidence() async {
     try {
       final file = await _picker.pickImage(source: ImageSource.gallery);
-      if (file != null) setState(() => _attachmentName = file.name);
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          backgroundColor: AppColors.warning,
-          content: Text('Could not open the file picker on this device.'),
+      if (file != null) {
+        setState(() => _attachmentName = file.name);
+        return;
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    _showAttachmentOptionsDialog();
+  }
+
+  void _showAttachmentOptionsDialog() {
+    final customController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Select Evidence Document'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Choose a standard evidence document or enter a file name / URL:',
+              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 12),
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.medical_services_outlined, color: AppColors.danger),
+              title: const Text('medical_certificate.pdf'),
+              subtitle: const Text('Doctor note or hospital discharge summary'),
+              onTap: () {
+                setState(() => _attachmentName = 'https://storage.supabase.co/evidence/flu-certificate.pdf');
+                Navigator.pop(ctx);
+              },
+            ),
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.directions_subway_outlined, color: AppColors.warning),
+              title: const Text('transport_notice.pdf'),
+              subtitle: const Text('Public transport delay or breakdown notice'),
+              onTap: () {
+                setState(() => _attachmentName = 'https://storage.supabase.co/evidence/metro-notice.pdf');
+                Navigator.pop(ctx);
+              },
+            ),
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.gavel_outlined, color: AppColors.info),
+              title: const Text('administrative_summons.pdf'),
+              subtitle: const Text('Official court or administration summons'),
+              onTap: () {
+                setState(() => _attachmentName = 'https://storage.supabase.co/evidence/admission-slip.pdf');
+                Navigator.pop(ctx);
+              },
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: customController,
+              decoration: const InputDecoration(
+                labelText: 'Or enter custom file path / URL',
+                hintText: 'e.g., certificate_2025.png',
+              ),
+            ),
+          ],
         ),
-      );
-    }
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final text = customController.text.trim();
+              if (text.isNotEmpty) {
+                setState(() => _attachmentName = text);
+              }
+              Navigator.pop(ctx);
+            },
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _submit() async {
@@ -249,11 +324,49 @@ class _ClaimFormDialogState extends State<ClaimFormDialog> {
                 },
               ),
               const SizedBox(height: 16),
-              const Text(
-                'Detailed explanation',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text(
+                    'Detailed explanation',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    icon: const Icon(Icons.auto_awesome, size: 14, color: AppColors.primary),
+                    label: const Text(
+                      '✨ AI Auto-Draft',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.primary),
+                    ),
+                    onPressed: () {
+                      Presence? selected;
+                      for (final presence in widget.absences) {
+                        if (presence.id == _presenceId) {
+                          selected = presence;
+                          break;
+                        }
+                      }
+                      final draft = context.read<AiAssistantProvider>().draftClaimExplanation(
+                            reasonCategory: _reason,
+                            subject: selected?.matiereLabel ?? 'Course session',
+                            additionalDetails: _detailsController.text.trim(),
+                          );
+                      setState(() => _detailsController.text = draft);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          backgroundColor: AppColors.primary,
+                          content: Text('✨ Explanation drafted by EduPresence AI Copilot!'),
+                        ),
+                      );
+                    },
+                  ),
+                ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               TextField(
                 controller: _detailsController,
                 maxLines: 4,
@@ -308,12 +421,33 @@ class _ClaimFormDialogState extends State<ClaimFormDialog> {
                           ],
                         ),
                       ),
-                      if (_attachmentName != null)
+                      if (_attachmentName != null) ...[
+                        TextButton(
+                          onPressed: () {
+                            showEvidenceViewerDialog(
+                              context,
+                              claim: Reclamation(
+                                id: 'PREVIEW',
+                                presenceId: _presenceId ?? '',
+                                etudiantId: widget.student.id,
+                                etudiantName: widget.student.fullName,
+                                matiereLabel: 'Preview Session',
+                                dateSeance: DateTime.now(),
+                                motif: _detailsController.text.trim().isNotEmpty
+                                    ? _detailsController.text.trim()
+                                    : 'Supporting evidence preview',
+                                pieceJointeUrl: _attachmentName,
+                                createdAt: DateTime.now(),
+                              ),
+                            );
+                          },
+                          child: const Text('Preview'),
+                        ),
                         TextButton(
                           onPressed: () => setState(() => _attachmentName = null),
                           child: const Text('Remove'),
-                        )
-                      else
+                        ),
+                      ] else
                         const Text(
                           'Browse',
                           style: TextStyle(

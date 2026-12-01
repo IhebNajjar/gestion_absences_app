@@ -12,6 +12,7 @@ import '../../providers/timetable_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/attendance_badge.dart';
 import '../../widgets/claim_status_chip.dart';
+import '../../widgets/evidence_viewer.dart';
 import '../../widgets/ui_kit.dart';
 import '../../widgets/user_avatar.dart';
 import 'claim_form_dialog.dart';
@@ -614,9 +615,9 @@ class _HistoryTile extends StatelessWidget {
                         color: AppColors.warning,
                         icon: Icons.hourglass_top,
                       ),
-                    if (claim != null)
-                      ClaimStatusChip(status: claim!.status)
-                    else if (presence.isAbsent)
+                    if (claim != null) ...[
+                      ClaimStatusChip(status: claim!.status),
+                    ] else if (presence.isAbsent)
                       TextButton.icon(
                         style: TextButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -629,6 +630,10 @@ class _HistoryTile extends StatelessWidget {
                       ),
                   ],
                 ),
+                if (claim != null && claim!.pieceJointeUrl != null && claim!.pieceJointeUrl!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  EvidenceAttachmentTile(claim: claim!, compact: true),
+                ],
               ],
             ),
           ),

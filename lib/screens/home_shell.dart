@@ -15,6 +15,7 @@ import '../screens/student/student_dashboard_screen.dart';
 import '../screens/teacher/teacher_dashboard_screen.dart';
 import '../screens/timetable/timetable_screen.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ai_assistant_sheet.dart';
 import '../widgets/user_avatar.dart';
 
 class HomeShell extends StatefulWidget {
@@ -130,10 +131,17 @@ class _HomeShellState extends State<HomeShell> {
     );
 
     if (compact) {
-      return Scaffold(body: SafeArea(child: content));
+      return Scaffold(
+        body: SafeArea(child: content),
+        floatingActionButton: const Padding(
+          padding: EdgeInsets.only(bottom: 60),
+          child: AiAssistantFab(),
+        ),
+      );
     }
 
     return Scaffold(
+      floatingActionButton: const AiAssistantFab(),
       body: Row(
         children: [
           _Sidebar(
@@ -547,7 +555,7 @@ class _TopBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          if (compact)
+          if (compact) ...[
             Container(
               padding: const EdgeInsets.all(7),
               decoration: BoxDecoration(
@@ -560,12 +568,16 @@ class _TopBar extends StatelessWidget {
                 size: 17,
               ),
             ),
-          if (compact) const SizedBox(width: 9),
-          if (compact)
-            const Text(
-              'EduPresence',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            const SizedBox(width: 8),
+            const Flexible(
+              child: Text(
+                'EduPresence',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+              ),
             ),
+          ],
           if (!compact) ...[
             Text(
               title,
@@ -591,6 +603,45 @@ class _TopBar extends StatelessWidget {
             ),
           ],
           const Spacer(),
+          if (compact)
+            IconButton(
+              tooltip: 'AI Copilot',
+              onPressed: () => showAiAssistantSheet(context),
+              icon: const Icon(
+                Icons.auto_awesome,
+                color: AppColors.primary,
+                size: 20,
+              ),
+            )
+          else
+            InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => showAiAssistantSheet(context),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.auto_awesome, size: 14, color: AppColors.primary),
+                    SizedBox(width: 4),
+                    Text(
+                      'AI Copilot',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(width: 4),
           IconButton(
             tooltip: 'Pending claims',
             onPressed: onOpenClaims,

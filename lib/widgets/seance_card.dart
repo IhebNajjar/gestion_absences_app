@@ -66,18 +66,22 @@ class SeanceCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  seance.isToday
-                      ? 'Today'
-                      : DateFormat('EEE, MMM d').format(seance.dateSeance),
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textSecondary,
-                    fontWeight: FontWeight.w600,
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    seance.isToday
+                        ? 'Today'
+                        : DateFormat('EEE, MMM d').format(seance.dateSeance),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 6),
                 InfoPill(label: seance.statusLabel, color: statusColor),
               ],
             ),

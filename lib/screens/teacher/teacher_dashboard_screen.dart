@@ -13,6 +13,7 @@ import '../../providers/claim_provider.dart';
 import '../../providers/timetable_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/claim_status_chip.dart';
+import '../../widgets/evidence_viewer.dart';
 import '../../widgets/seance_card.dart';
 import '../../widgets/ui_kit.dart';
 import '../../widgets/user_avatar.dart';
@@ -512,36 +513,45 @@ class _ClaimsShortcut extends StatelessWidget {
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: AppColors.border),
                     ),
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        UserAvatar(name: claim.etudiantName ?? 'Student', radius: 14),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                claim.etudiantName ?? 'Student',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                        Row(
+                          children: [
+                            UserAvatar(name: claim.etudiantName ?? 'Student', radius: 14),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    claim.etudiantName ?? 'Student',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    claim.matiereLabel ?? 'Course',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 9.5,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              Text(
-                                claim.matiereLabel ?? 'Course',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 9.5,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                            ClaimStatusChip(status: claim.status),
+                          ],
                         ),
-                        ClaimStatusChip(status: claim.status),
+                        if (claim.pieceJointeUrl != null && claim.pieceJointeUrl!.trim().isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          EvidenceAttachmentTile(claim: claim, compact: true),
+                        ],
                       ],
                     ),
                   ),

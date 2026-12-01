@@ -197,22 +197,30 @@ class _WeekCard extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
               children: [
-                Text(
-                  DateFormat('MMMM yyyy').format(selectedDate),
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      DateFormat('MMMM yyyy').format(selectedDate),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const InfoPill(
+                      label: 'Week view',
+                      color: AppColors.textSecondary,
+                      icon: Icons.date_range_outlined,
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                const InfoPill(
-                  label: 'Week view',
-                  color: AppColors.textSecondary,
-                  icon: Icons.date_range_outlined,
-                ),
-                const Spacer(),
                 TextButton.icon(
                   onPressed: onPickerRequest,
                   icon: const Icon(Icons.calendar_month, size: 16),
@@ -221,80 +229,106 @@ class _WeekCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            SizedBox(
-              height: 68,
-              child: Row(
-                children: weekDays.map((date) {
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final useScroll = constraints.maxWidth < 480;
+                final dayTiles = weekDays.map((date) {
                   final selected = DateUtils.isSameDay(date, selectedDate);
                   final today = DateUtils.isSameDay(date, DateTime.now());
-                  return Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      child: InkWell(
+                  final tile = InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => onPickDate(date),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? AppColors.primary
+                            : today
+                                ? AppColors.primary.withValues(alpha: 0.06)
+                                : const Color(0xFFF8FAFD),
                         borderRadius: BorderRadius.circular(10),
-                        onTap: () => onPickDate(date),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 160),
-                          decoration: BoxDecoration(
-                            color: selected
-                                ? AppColors.primary
-                                : today
-                                    ? AppColors.primary.withValues(alpha: 0.06)
-                                    : const Color(0xFFF8FAFD),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
+                        border: Border.all(
+                          color: selected
+                              ? AppColors.primary
+                              : today
+                                  ? AppColors.primary.withValues(alpha: 0.2)
+                                  : AppColors.border,
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            DateFormat('EEE').format(date).toUpperCase(),
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.6,
                               color: selected
-                                  ? AppColors.primary
-                                  : today
-                                      ? AppColors.primary.withValues(alpha: 0.2)
-                                      : AppColors.border,
+                                  ? Colors.white70
+                                  : AppColors.textSecondary,
                             ),
                           ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                DateFormat('EEE').format(date).toUpperCase(),
-                                style: TextStyle(
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0.6,
-                                  color: selected
-                                      ? Colors.white70
-                                      : AppColors.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                DateFormat('dd').format(date),
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
-                                  color: selected
-                                      ? Colors.white
-                                      : AppColors.textPrimary,
-                                ),
-                              ),
-                              if (today)
-                                Container(
-                                  margin: const EdgeInsets.only(top: 3),
-                                  width: 4,
-                                  height: 4,
-                                  decoration: BoxDecoration(
-                                    color: selected
-                                        ? AppColors.accent
-                                        : AppColors.primary,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                            ],
+                          const SizedBox(height: 4),
+                          Text(
+                            DateFormat('dd').format(date),
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: selected
+                                  ? Colors.white
+                                  : AppColors.textPrimary,
+                            ),
                           ),
-                        ),
+                          if (today)
+                            Container(
+                              margin: const EdgeInsets.only(top: 3),
+                              width: 4,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? AppColors.accent
+                                    : AppColors.primary,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   );
-                }).toList(),
-              ),
+
+                  if (useScroll) {
+                    return SizedBox(
+                      width: 62,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: tile,
+                      ),
+                    );
+                  }
+                  return Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: tile,
+                    ),
+                  );
+                }).toList();
+
+                if (useScroll) {
+                  return SizedBox(
+                    height: 68,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(children: dayTiles),
+                    ),
+                  );
+                }
+
+                return SizedBox(
+                  height: 68,
+                  child: Row(children: dayTiles),
+                );
+              },
             ),
           ],
         ),

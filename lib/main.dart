@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'providers/attendance_provider.dart';
+import 'providers/ai_assistant_provider.dart';
 import 'providers/audit_provider.dart';
 import 'providers/auth_provider.dart';
 import 'providers/claim_provider.dart';
@@ -58,6 +59,7 @@ class EduPresenceApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => ClaimProvider()),
         ChangeNotifierProvider(create: (_) => AuditProvider()),
         ChangeNotifierProvider(create: (_) => SupervisionProvider()),
+        ChangeNotifierProvider(create: (_) => AiAssistantProvider()),
       ],
       child: MaterialApp(
         title: 'EduPresence — DSI 31 Attendance',

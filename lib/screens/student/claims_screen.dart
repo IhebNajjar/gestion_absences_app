@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../models/presence.dart';
 import '../../models/reclamation.dart';
 import '../../models/user_profile.dart';
+import '../../providers/ai_assistant_provider.dart';
 import '../../providers/attendance_provider.dart';
 import '../../providers/audit_provider.dart';
 import '../../providers/auth_provider.dart';
@@ -12,6 +13,7 @@ import '../../providers/claim_provider.dart';
 import '../../providers/supervision_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/claim_status_chip.dart';
+import '../../widgets/evidence_viewer.dart';
 import '../../widgets/ui_kit.dart';
 import '../../widgets/user_avatar.dart';
 import 'claim_form_dialog.dart';
@@ -405,11 +407,48 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
                   height: 1.45,
                 ),
               ),
-              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Decision note',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    icon: const Icon(Icons.auto_awesome, size: 14, color: AppColors.primary),
+                    label: const Text('✨ Suggest AI Note', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                    onPressed: () {
+                      final ai = ctx.read<AiAssistantProvider>();
+                      final auth = ctx.read<AuthProvider>();
+                      final user = auth.currentUser;
+                      final isDirector = user?.isDirector ?? false;
+                      final note = ai.suggestDecisionNote(
+                        claim: Reclamation(
+                          id: 'PREVIEW',
+                          presenceId: '',
+                          etudiantId: '',
+                          etudiantName: 'Student',
+                          matiereLabel: 'Course',
+                          motif: 'Absence justification',
+                          createdAt: DateTime.now(),
+                        ),
+                        approve: confirmColor == AppColors.success,
+                        isDirector: isDirector,
+                      );
+                      controller.text = note;
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
               TextField(
                 controller: controller,
                 maxLines: 3,
-                decoration: const InputDecoration(labelText: 'Decision note'),
+                decoration: const InputDecoration(hintText: 'Enter formal decision details...'),
               ),
             ],
           ),
@@ -1152,14 +1191,10 @@ class _ClaimCard extends StatelessWidget {
                   color: AppColors.textSecondary,
                   icon: Icons.send_outlined,
                 ),
-                if (claim.pieceJointeUrl != null)
-                  const InfoPill(
-                    label: 'Evidence attached',
-                    color: AppColors.info,
-                    icon: Icons.attach_file,
-                  ),
               ],
             ),
+            if (claim.pieceJointeUrl != null && claim.pieceJointeUrl!.trim().isNotEmpty)
+              EvidenceAttachmentTile(claim: claim),
             if (claim.avisEnseignant != null) ...[
               const SizedBox(height: 10),
               _DecisionBox(
